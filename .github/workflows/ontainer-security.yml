@@ -1,0 +1,105 @@
+
+name: Container Security - Build Scan Publish
+
+on:
+  pull_request:
+    branches:
+      - main
+
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build-scan-publish:
+    name: Build Scan Publish
+    runs-on: ubuntu-24.04
+
+    steps:
+      # Step 1: Download the repository source code.
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Step 2: Build the image locally.
+      # It has not been pushed to any registry yet.
+      - name: Build Docker image
+        run: |
+          docker build --pull \
+            -t "secure-web:${GITHUB_SHA}" \
+            .
+
+      # Step 3: Generate a full vulnerability report.
+      # exit-code 0 allows us to save the report
+      # before applying the blocking gate.
+      - name: Generate Trivy vulnerability report
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: secure-web:${{ github.sha }}
+          scanners: vuln
+          vuln-type: os,library
+          format: json
+          output: trivy-results.json
+          severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '0'
+          timeout: 10m
+
+      # Step 4: Save evidence from the scan.
+      - name: Upload vulnerability report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-results
+          path: trivy-results.json
+          if-no-files-found: warn
+          retention-days: 30
+
+      # Step 5: Enforce the security gate.
+      # Any detected CRITICAL vulnerability causes failure.
+      - name: Block CRITICAL vulnerabilities
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: image
+          image-ref: secure-web:${{ github.sha }}
+          scanners: vuln
+          vuln-type: os,library
+          format: table
+          severity: CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+          timeout: 10m
+          skip-setup-trivy: true
+
+      # Step 6: Azure authentication is permitted only
+      # for pushes to the trusted main branch.
+      - name: Azure login using OIDC
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # Step 7: Push only after the scan has passed.
+      - name: Push image to Azure Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          ACR_NAME="${ACR_LOGIN_SERVER%%.*}"
+
+          az acr login --name "$ACR_NAME"
+
+          docker tag \
+            "secure-web:${GITHUB_SHA}" \
+            "${ACR_LOGIN_SERVER}/secure-web:${GITHUB_SHA}"
+
+          docker push \
+            "${ACR_LOGIN_SERVER}/secure-web:${GITHUB_SHA}"
+
+          echo "Published: ${ACR_LOGIN_SERVER}/secure-web:${GITHUB_SHA}"

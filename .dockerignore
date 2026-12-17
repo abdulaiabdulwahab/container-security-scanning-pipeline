@@ -1,0 +1,8 @@
+.git
+.github
+docs
+policy
+README.md
+*.pyc
+__pycache__
+.env
