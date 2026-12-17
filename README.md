@@ -4,7 +4,7 @@
 
 ## 🎥 YouTube walkthrough
 
-> **Watch the live project walkthrough:** [ADD YOUR YOUTUBE VIDEO LINK HERE](https://youtu.be/W_2Qz3aHzkY)
+> **Watch the live project walkthrough:** [https://youtu.be/W_2Qz3aHzkY](YOUR_YOUTUBE_URL_HERE)
 
 
 This project demonstrates **shift-left container security** and **deployment-time governance** using a standalone Azure lab. A GitHub Actions pipeline builds a container image, scans it using Trivy, and **blocks publishing on CRITICAL vulnerabilities**. When the image passes, GitHub Actions uses **OpenID Connect (OIDC)** to authenticate to Azure and pushes the image to a private Azure Container Registry (ACR). An Azure Policy assignment on an Azure Kubernetes Service (AKS) cluster then rejects Pods referencing images outside that approved registry.
