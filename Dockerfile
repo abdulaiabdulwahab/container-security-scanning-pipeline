@@ -1,5 +1,5 @@
 # Use an actively maintained, relatively small base image.
-FROM python:3.15-slim-bookworm
+FROM python:3.15-slim-trixie
 
 # Reduce unnecessary Python-generated files.
 ENV PYTHONDONTWRITEBYTECODE=1 \
